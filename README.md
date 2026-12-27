@@ -1,66 +1,314 @@
 # NexusAI — Autonomous AI Agent & Workflow Automation Platform
 
-NexusAI is a human-in-the-loop research workflow application. A user submits a task; the system detects its intent, creates a task-specific plan, searches live sources, stores evidence, synthesizes findings, writes a cited report, evaluates quality, and pauses for explicit approval before sending an email through Resend.
+**An intent-aware, human-in-the-loop AI research and workflow automation system.**
 
-## What was fixed in this edition
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20NexusAI-blue?style=for-the-badge)](https://nexusai-agent-orchestration-jayant.streamlit.app/)
 
-- Removed the hard-coded food-delivery demo search corpus. NexusAI now uses Tavily live search or clearly reports that live research is unavailable; it does not invent fallback sources.
-- Added intent detection for current news, market research and general research. News tasks use Tavily's news topic and a recent time window instead of competitor/pricing query suffixes.
-- Added source deduplication, publication-date storage, URL validation and canonical source links in every report.
-- Improved prompts to preserve the user's topic and prohibit unsupported facts, invented interviews and invented dates.
-- Replaced the old "contains http" evaluator with explicit checks for multiple sources, valid URLs, source links, analysis, report length and relevance. Failed tasks stay in `needs_review` and cannot be emailed.
-- Added a rerun endpoint for failed/needs-review tasks after configuration is corrected.
-- Fixed approval semantics: no placeholder recipient, approval required, delivery failures are logged and remain retryable, and Resend idempotency keys reduce duplicate sends after timeouts.
-- Rebuilt the Streamlit dashboard with system configuration, task history, report, plan/research, quality checks, execution logs and email-delivery views.
+NexusAI is an AI-powered research workflow application that transforms complex user requests into structured, evidence-backed reports.
+
+A user submits a task, and NexusAI detects its intent, creates a task-specific execution plan, searches live sources, stores evidence, synthesizes findings, generates a cited report, evaluates its quality, and waits for explicit human approval before sending the report through Resend.
+
+The platform combines agentic workflows, tool calling, live web research, persistent state, quality evaluation, and human oversight into one application.
+
+**Live Application:**  
+https://nexusai-agent-orchestration-jayant.streamlit.app/
+
+**Author:** Jayant Jagtap
+
+---
+
+## Table of Contents
+
+- [Key Features](#key-features)
+- [How It Works](#how-it-works)
+- [Architecture](#architecture)
+- [Technology Stack](#technology-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Environment Configuration](#environment-configuration)
+- [Email Configuration with Resend](#email-configuration-with-resend)
+- [Running the Application](#running-the-application)
+- [Docker Support](#docker-support)
+- [Testing](#testing)
+- [API Endpoints](#api-endpoints)
+- [Deployment](#deployment)
+- [Engineering Highlights](#engineering-highlights)
+- [Limitations and Future Improvements](#limitations-and-future-improvements)
+- [Author](#author)
+
+---
+
+## Key Features
+
+### 1. Intent-Aware Task Planning
+- Understands the user's research objective.
+- Identifies different research intents, including current news, market research, and general research.
+- Creates task-specific execution plans.
+- Preserves the original topic throughout the workflow.
+
+### 2. Live Web Research
+- Integrates Tavily for live web search.
+- Uses news-focused search for current-news requests.
+- Avoids irrelevant competitor and pricing queries for unrelated tasks.
+- Deduplicates research sources.
+- Validates source URLs and stores publication dates.
+- Does not substitute fabricated or hard-coded demo sources when live research is unavailable.
+
+### 3. Evidence-Based Analysis
+- Stores research evidence and workflow state in SQLite.
+- Synthesizes information gathered from multiple sources.
+- Generates findings based on available evidence.
+- Avoids unsupported claims, fabricated interviews, and invented dates.
+
+### 4. Automated Report Generation
+- Generates structured research reports.
+- Includes source links and references.
+- Preserves the context of the original user request.
+- Produces reports suitable for review and email delivery.
+
+### 5. Quality Evaluation
+NexusAI evaluates generated reports using explicit quality checks, including:
+
+- Research source availability.
+- Multiple sources.
+- Valid source URLs.
+- Source citations and links.
+- Analysis generation.
+- Report length.
+- Relevance to the original task.
+
+Tasks that fail quality checks are marked `needs_review` and cannot proceed to email delivery.
+
+### 6. Human-in-the-Loop Approval
+- Requires explicit human approval before sending an email.
+- Allows users to reject reports.
+- Prevents failed or unapproved reports from being emailed.
+- Supports retrying delivery after failures.
+- Uses Resend idempotency keys to reduce duplicate email delivery after timeouts.
+
+### 7. Email Delivery with Resend
+- Sends approved reports through the Resend API.
+- Supports configurable recipient addresses.
+- Records email delivery status.
+- Keeps delivery failures visible and retryable.
+
+### 8. Workflow Monitoring Dashboard
+The Streamlit dashboard provides:
+
+- System configuration and integration status.
+- Task history.
+- Generated reports.
+- Execution plans.
+- Research evidence.
+- Quality evaluation results.
+- Workflow execution logs.
+- Email delivery status.
+
+---
+
+## How It Works
+
+A typical NexusAI workflow follows these steps:
+
+1. **User submits a task** — The user describes a research or business objective.
+2. **Intent detection** — The system identifies the type of task.
+3. **Planning** — The planner creates a task-specific execution plan.
+4. **Research** — The researcher uses Tavily to retrieve relevant live sources.
+5. **Evidence storage** — Sources and workflow state are persisted in SQLite.
+6. **Analysis** — The system synthesizes the collected evidence.
+7. **Report generation** — A structured report is created with source links.
+8. **Quality evaluation** — The evaluator checks relevance, sources, citations, and report completeness.
+9. **Human approval** — The user reviews and approves or rejects the report.
+10. **Email delivery** — Approved reports are sent through Resend.
+
+---
 
 ## Architecture
 
 ```mermaid
 graph TD
-  U[Streamlit dashboard] --> API[FastAPI]
-  API --> P[Intent-aware Planner]
-  P --> R[Researcher + model tool selection]
-  R --> T[Tavily live search]
-  T --> DB[(SQLite evidence + state + logs)]
-  R --> A[Analyst]
-  A --> W[Report Writer + source links]
-  W --> E[Quality Evaluator]
-  E -->|Pass| H[Human approval]
-  E -->|Fail| Q[Needs review / rerun]
-  H -->|Approve| D[Resend API]
-  H -->|Reject| X[Rejected; no email]
+    U[Streamlit Dashboard] --> API[FastAPI Backend]
+
+    API --> P[Intent-Aware Planner]
+    P --> R[Researcher + Model Tool Selection]
+
+    R --> T[Tavily Live Search]
+    T --> DB[(SQLite Evidence, State and Logs)]
+
+    R --> A[Analyst]
+    A --> W[Report Writer + Source Links]
+
+    W --> E[Quality Evaluator]
+
+    E -->|Pass| H[Human Approval]
+    E -->|Fail| Q[Needs Review / Rerun]
+
+    H -->|Approve| D[Resend Email API]
+    H -->|Reject| X[Rejected - No Email]
 ```
 
-## Setup (Windows PowerShell)
+### Main Components
 
-Use Python 3.11 or 3.12 for the smoothest dependency compatibility.
+| Component | Responsibility |
+|---|---|
+| Streamlit | User interface and workflow monitoring |
+| FastAPI | Backend API and task orchestration |
+| Planner | Intent detection and task-specific planning |
+| Researcher | Live research and tool selection |
+| Tavily | Web and news search |
+| Analyst | Evidence synthesis |
+| Report Writer | Structured report generation |
+| Evaluator | Report quality checks |
+| SQLite | Evidence, task state, and execution logs |
+| Human Approval | Approval and rejection control |
+| Resend | Outbound email delivery |
+
+---
+
+## Technology Stack
+
+| Category | Technologies |
+|---|---|
+| Language | Python |
+| Agent Orchestration | LangGraph |
+| Backend | FastAPI |
+| Frontend | Streamlit |
+| LLM Providers | Groq / Google Gemini |
+| Web Research | Tavily |
+| Database | SQLite |
+| Email Delivery | Resend API |
+| Containerization | Docker, Docker Compose |
+| Testing | Pytest |
+| Version Control | Git, GitHub |
+
+---
+
+## Project Structure
+
+```text
+NexusAI/
+│
+├── app/
+│   ├── main.py
+│   ├── llm.py
+│   ├── tools.py
+│   └── ...
+│
+├── src/
+│   └── ...
+│
+├── data/
+│   └── ...
+│
+├── tests/
+│   └── ...
+│
+├── streamlit_app.py
+│
+├── requirements.txt
+├── pyproject.toml
+├── uv.lock
+│
+├── Dockerfile
+├── docker-compose.yml
+│
+├── .env.example
+├── .gitignore
+├── .python-version
+└── README.md
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+Install the following:
+
+- Python 3.11 or 3.12.
+- Git.
+- Visual Studio Code (recommended).
+- Docker Desktop (optional, for containerized execution).
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/YOUR_USERNAME/nexusai-agent-orchestration.git
+```
+
+Navigate into the project:
+
+```bash
+cd nexusai-agent-orchestration
+```
+
+### 2. Create a Virtual Environment
+
+**Windows PowerShell:**
 
 ```powershell
-# From the extracted nexusai folder
 py -3.11 -m venv .venv
+```
+
+Activate it:
+
+```powershell
 .venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks activation:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Then activate again.
+
+### 3. Install Dependencies
+
+```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+```
+
+### 4. Configure Environment Variables
+
+Create your local environment file:
+
+```powershell
 Copy-Item .env.example .env
 ```
 
-Edit `.env`. Keep secrets private and never commit `.env`.
+Open `.env` and configure your API keys.
 
-### Live research
+---
 
-Set `TAVILY_API_KEY` to a Tavily API key. Without it, research fails clearly and the task remains `needs_review`; no demo corpus is substituted for live facts.
+## Environment Configuration
 
-### LLM provider
+NexusAI supports Groq and Google Gemini as LLM providers.
 
-Groq:
+### Live Research — Tavily
+
+Create a Tavily API key and configure:
+
+```env
+TAVILY_API_KEY=your_tavily_api_key
+```
+
+Live research requires a valid Tavily API key.
+
+If live research is unavailable, NexusAI reports the failure instead of using fabricated fallback sources.
+
+### LLM Provider — Groq
 
 ```env
 LLM_PROVIDER=groq
-GROQ_API_KEY=your_groq_key
+GROQ_API_KEY=your_groq_api_key
 GROQ_MODEL=llama-3.3-70b-versatile
 ```
 
-Gemini:
+### LLM Provider — Google Gemini
 
 ```env
 LLM_PROVIDER=gemini
@@ -68,84 +316,259 @@ GOOGLE_API_KEY=your_google_ai_studio_key
 GEMINI_MODEL=gemini-2.5-flash
 ```
 
-For a deterministic, no-LLM local run, set `LLM_PROVIDER=none`. Live search still requires Tavily.
+### No-LLM Local Mode
 
-## Configure Resend to email your inbox
+For a deterministic, no-LLM local run:
 
-Resend is an outbound email API. It does **not** connect to, read, or log in to your Gmail/Outlook inbox. NexusAI only needs permission to send an email to the recipient address you enter.
+```env
+LLM_PROVIDER=none
+```
 
-### Option A — simplest test (no domain purchase)
+Live web research still requires Tavily.
 
-1. In Resend, create an API key with **Sending access**.
-2. Put it in `.env` as `RESEND_API_KEY=re_...`.
-3. Keep `REPORT_FROM_EMAIL=onboarding@resend.dev`.
-4. Enter the **same email address you used to register your Resend account** in the dashboard's recipient field.
-5. Restart FastAPI and run a new task. Review the report, then click **Approve & email me this report**.
+**Security:** Never commit your `.env` file or expose API keys in source code, logs, screenshots, or public repositories.
 
-Resend's `onboarding@resend.dev` sandbox sender is restricted to the email address associated with your Resend account. It will not send to arbitrary Gmail/Outlook addresses.
+---
 
-### Option B — send to another inbox / production setup
+## Email Configuration with Resend
 
-1. Add a domain you own in Resend → Domains.
-2. Add the DNS records Resend provides (typically DKIM and SPF/Return-Path) at your domain registrar/DNS host.
-3. Wait until Resend marks the domain verified.
-4. Set `REPORT_FROM_EMAIL` to an address on that verified domain, e.g. `NexusAI <reports@mail.yourdomain.com>`.
-5. Keep `RESEND_API_KEY` in `.env`; enter your desired recipient email in the dashboard.
+NexusAI uses Resend as an outbound email service.
 
-You do not need to connect Gmail via OAuth or provide your email password for either option.
+Resend does not connect to, read, or log in to your Gmail or Outlook inbox. It only sends emails to the recipient address provided by the user.
 
-Example `.env` email settings:
+### Option A — Test with Resend's Default Sender
+
+1. Create a Resend account.
+2. Generate an API key with Sending access.
+3. Add the key to `.env`.
+4. Use Resend's default test sender.
+5. Enter the email address associated with your Resend account as the recipient.
+
+Example:
 
 ```env
 RESEND_API_KEY=re_your_actual_key
 REPORT_FROM_EMAIL=onboarding@resend.dev
-REPORT_TO_EMAIL=the_email_used_for_your_resend_account
+REPORT_TO_EMAIL=your_resend_account_email@example.com
 ```
 
-`REPORT_TO_EMAIL` is only a dashboard default. You can type another recipient in the UI, subject to Resend's sender-domain restrictions.
+The `onboarding@resend.dev` test sender is restricted to the email address associated with your Resend account.
 
-## Run the application
+### Option B — Send to Other Email Addresses
 
-Terminal 1 — API:
+For production email delivery:
 
-```powershell
+1. Add a domain you own in Resend.
+2. Configure the DNS records provided by Resend.
+3. Wait until the domain is verified.
+4. Use an email address belonging to your verified domain as the sender.
+5. Enter the desired recipient address in NexusAI.
+
+Example:
+
+```env
+RESEND_API_KEY=re_your_actual_key
+REPORT_FROM_EMAIL=NexusAI <reports@mail.yourdomain.com>
+REPORT_TO_EMAIL=recipient@example.com
+```
+
+The recipient address is configurable through the dashboard.
+
+You do not need Gmail OAuth or your email account password.
+
+---
+
+## Running the Application
+
+NexusAI uses two services: the FastAPI backend and Streamlit frontend.
+
+### Terminal 1 — Start the Backend
+
+```bash
 uvicorn app.main:app --reload
 ```
 
-Terminal 2 — dashboard:
+Backend:
 
-```powershell
+```text
+http://localhost:8000
+```
+
+Interactive API documentation:
+
+```text
+http://localhost:8000/docs
+```
+
+### Terminal 2 — Start the Frontend
+
+```bash
 streamlit run streamlit_app.py
 ```
 
-Open `http://localhost:8501`. API docs: `http://localhost:8000/docs`.
+Frontend:
 
-After changing `.env`, stop and restart the FastAPI process. The API key is read server-side and is never sent to the browser.
+```text
+http://localhost:8501
+```
 
-## Tests
+Open the frontend in your browser and submit a research task.
 
-```powershell
+After changing `.env`, restart the FastAPI process.
+
+---
+
+## Docker Support
+
+NexusAI includes:
+
+- `Dockerfile`
+- `docker-compose.yml`
+
+These files support containerized application setup.
+
+To build and start the configured services:
+
+```bash
+docker compose up --build
+```
+
+To stop the services:
+
+```bash
+docker compose down
+```
+
+Refer to the Docker configuration files for the actual service definitions, ports, and environment settings.
+
+---
+
+## Testing
+
+Run the test suite:
+
+```bash
 python -m pytest -q
 ```
 
-The tests use mocked search results and do not send real email. They cover news-intent preservation, source citations, no-fake-research behaviour and the approval gate.
+The tests use mocked search results and do not send real emails.
 
-## API
+Test coverage includes:
 
-- `POST /tasks` — create and execute a workflow.
-- `GET /tasks` — list workflows.
-- `GET /tasks/{task_id}` — task/report/research/evaluation.
-- `GET /tasks/{task_id}/logs` — execution trace.
-- `POST /tasks/{task_id}/rerun` — rerun a `needs_review` or failed task.
-- `POST /tasks/{task_id}/approval` — reject or approve/send a quality-passing report.
-- `GET /config/status` — non-secret integration readiness indicators.
+- News-intent preservation.
+- Source citation behavior.
+- Prevention of fake research fallback.
+- Approval-gate behavior.
 
-## Honest limitations
+---
 
-- The quality evaluator is a lightweight heuristic, not a guarantee of factual correctness. A stronger production system should use a curated benchmark and human-rated factuality/relevance.
-- News search is bounded to recent results from the provider; breaking stories can change quickly. Always open the source links before relying on a briefing.
-- The local synchronous workflow is designed for a portfolio demo. Production would add authentication, per-user authorization, background jobs, rate limiting, persistent graph checkpoints, secret management and delivery webhooks.
+## API Endpoints
 
-## Resume bullet (use after locally testing)
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/tasks` | Create and execute a workflow |
+| GET | `/tasks` | List workflows |
+| GET | `/tasks/{task_id}` | Retrieve task, report, research, and evaluation |
+| GET | `/tasks/{task_id}/logs` | Retrieve workflow execution logs |
+| POST | `/tasks/{task_id}/rerun` | Rerun a failed or `needs_review` task |
+| POST | `/tasks/{task_id}/approval` | Approve or reject a quality-passing report |
+| GET | `/config/status` | Check non-secret integration readiness |
 
-**Built NexusAI, a human-in-the-loop agentic research platform using LangGraph, FastAPI and Streamlit; implemented intent-aware planning, model-directed tool selection, Tavily live search, source persistence/citations, quality-gated workflows, execution tracing and approval-gated Resend email delivery.**
+Interactive API documentation is available at:
+
+```text
+http://localhost:8000/docs
+```
+
+---
+
+## Deployment
+
+NexusAI can be deployed using separate frontend and backend services.
+
+### Backend — Render
+
+- Connect the GitHub repository to Render.
+- Create a Web Service.
+- Select Docker as the runtime when deploying with the included Dockerfile.
+- Configure the required environment variables.
+- Deploy the backend.
+
+### Frontend — Streamlit Community Cloud
+
+- Connect the same GitHub repository.
+- Select `streamlit_app.py` as the main file.
+- Configure the backend URL:
+
+```toml
+API_BASE_URL = "https://YOUR-BACKEND-URL"
+```
+
+- Deploy the Streamlit application.
+
+The frontend communicates with the deployed FastAPI backend over HTTPS.
+
+### Live Deployment
+
+**Try NexusAI here:**
+
+https://nexusai-agent-orchestration-jayant.streamlit.app/
+
+---
+
+## Engineering Highlights
+
+This project demonstrates practical implementation of:
+
+- Agentic AI workflow orchestration.
+- Intent-aware planning and execution.
+- LLM-powered reasoning and tool selection.
+- External API and live web-search integration.
+- Evidence collection and source traceability.
+- Persistent task state and execution logs.
+- Quality-gated workflow execution.
+- Human-in-the-loop approval.
+- Retry and failure-handling mechanisms.
+- API-based email delivery.
+- Backend and frontend separation.
+- Docker-based deployment.
+
+---
+
+## Limitations and Future Improvements
+
+NexusAI is a portfolio-focused implementation. Some areas can be strengthened further for production use.
+
+### Current Limitations
+
+- The quality evaluator uses lightweight heuristics and cannot guarantee factual correctness.
+- News research is limited by the search provider's available results and recency.
+- Breaking news can change quickly; source links should be reviewed before relying on a generated briefing.
+- The workflow is designed primarily for a portfolio demonstration rather than high-concurrency production workloads.
+
+### Potential Improvements
+
+- Add a curated evaluation benchmark and human-rated factuality checks.
+- Introduce authentication and per-user authorization.
+- Add rate limiting and stronger task isolation.
+- Use background workers for long-running workflows.
+- Add persistent LangGraph checkpoints.
+- Introduce stronger secret management.
+- Add delivery webhooks and more robust email status tracking.
+- Expand observability and workflow performance metrics.
+
+---
+
+## Author
+
+**Jayant Jagtap**
+
+AI Engineer | Generative AI | Agentic AI | Python | Backend Development
+
+Interested in building practical AI systems that combine intelligent reasoning, automation, and reliable software engineering.
+
+---
+
+⭐ If you find this project interesting, consider giving the repository a star!
+
+**NexusAI — From a user request to an evidence-backed, approval-ready workflow.**
